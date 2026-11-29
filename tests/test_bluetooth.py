@@ -12,6 +12,7 @@ from vakit_pi.infrastructure.bluetooth import (
     BluetoothctlAdapter,
     extract_error,
     parse_info,
+    parse_scan_rssi,
     rssi_to_percent,
     sort_by_signal,
     strip_ansi,
@@ -189,6 +190,15 @@ class TestParsing:
 
     def test_parse_info_rssi_missing(self) -> None:
         assert parse_info(SPEAKER_INFO)["rssi"] is None
+
+    def test_parse_scan_rssi_keeps_last_value_per_device(self) -> None:
+        out = (
+            "[NEW] Device AA:BB:CC:DD:EE:01 Hoparlör\n"
+            "[CHG] Device AA:BB:CC:DD:EE:01 RSSI: 0xffffffb0 (-80)\n"
+            "\x1b[0;93m[CHG]\x1b[0m Device AA:BB:CC:DD:EE:01 RSSI: -62\n"
+            "[CHG] Device AA:BB:CC:DD:EE:02 RSSI: garbage\n"
+        )
+        assert parse_scan_rssi(out) == {"AA:BB:CC:DD:EE:01": -62}
 
     @pytest.mark.parametrize(
         ("rssi", "percent"),
