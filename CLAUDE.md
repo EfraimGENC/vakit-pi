@@ -78,6 +78,16 @@ src/vakit_pi/
 
 Turkish Unicode characters are allowed (RUF001/002/003 ignored). Turkish commit messages are accepted.
 
+## Versiyonlama
+
+Sürüm, Pi'de hangi kodun çalıştığını anlamanın tek yoludur (arayüzde **Ayarlar → Sistem → Sürüm**, API'de `GET /api/status` ve `GET /health`). Bu yüzden **her geliştirme PR'ında sürüm artırılır**; artırılmayan değişiklik Pi'de doğrulanamaz.
+
+- Semver, 1.0 öncesi: yeni özellik (`feat`) → minor (`0.2.0` → `0.3.0`); hata düzeltme/küçük değişiklik (`fix`, `chore`, `refactor`) → patch (`0.2.0` → `0.2.1`).
+- Aynı commit'te üç yer birlikte güncellenir: `pyproject.toml` (`version`), `src/vakit_pi/__init__.py` (`__version__`) ve `uv.lock` (`uv lock` çalıştırın, elle düzenlemeyin).
+- Sürüm artışı, değişikliği yapan PR'ın içinde olur; ayrı bir "bump" PR'ı açılmaz.
+- Sadece dokümantasyon değişikliklerinde (ör. bu dosya) sürüm artırılmaz.
+- Deploy sonrası doğrulama: Pi'de `just update` çalıştırıp arayüzde (sayfayı yeniledikten sonra) sürümün beklenen değer olduğunu kontrol edin.
+
 ## Settings
 
 Persisted to `~/.config/vakit-pi/settings.json`. Key environment variables:
