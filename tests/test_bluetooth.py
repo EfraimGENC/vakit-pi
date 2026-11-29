@@ -12,6 +12,8 @@ from vakit_pi.infrastructure.bluetooth import (
     BluetoothctlAdapter,
     extract_error,
     parse_info,
+    rssi_to_percent,
+    sort_by_signal,
     strip_ansi,
 )
 from vakit_pi.services.adhan_service import AdhanService
@@ -169,7 +171,38 @@ class TestParsing:
 
     def test_parse_info_for_audio_speaker(self) -> None:
         info = parse_info(SPEAKER_INFO)
-        assert info == {"name": "Behringer C210", "paired": True, "connected": False, "audio": True}
+        assert info == {
+            "name": "Behringer C210",
+            "paired": True,
+            "connected": False,
+            "audio": True,
+            "rssi": None,
+        }
+
+    def test_parse_info_reads_plain_rssi(self) -> None:
+        info = parse_info("Device AA:BB:CC:DD:EE:FF (public)\n\tRSSI: -62\n")
+        assert info["rssi"] == -62
+
+    def test_parse_info_reads_hex_rssi(self) -> None:
+        info = parse_info("Device AA:BB:CC:DD:EE:FF (public)\n\tRSSI: 0xffffffc2 (-62)\n")
+        assert info["rssi"] == -62
+
+    def test_parse_info_rssi_missing(self) -> None:
+        assert parse_info(SPEAKER_INFO)["rssi"] is None
+
+    @pytest.mark.parametrize(
+        ("rssi", "percent"),
+        [(-40, 100), (-65, 50), (-90, 0), (0, 100), (-120, 0), (None, None)],
+    )
+    def test_rssi_to_percent(self, rssi: int | None, percent: int | None) -> None:
+        assert rssi_to_percent(rssi) == percent
+
+    def test_sort_by_signal_orders_strongest_first_none_last(self) -> None:
+        def dev(name: str, rssi: int | None) -> BluetoothDeviceInfo:
+            return BluetoothDeviceInfo(f"AA:BB:CC:DD:EE:{name}", name, True, False, True, rssi)
+
+        ordered = sort_by_signal([dev("b", None), dev("x", -70), dev("a", None), dev("y", -50)])
+        assert [d.name for d in ordered] == ["y", "x", "a", "b"]
 
     def test_parse_info_unpaired_non_audio(self) -> None:
         info = parse_info("Device AA:BB:CC:DD:EE:FF (random)\n\tPaired: no\n\tConnected: no\n")

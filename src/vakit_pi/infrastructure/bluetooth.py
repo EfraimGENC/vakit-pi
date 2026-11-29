@@ -20,6 +20,13 @@ PROMPT_LINE_PATTERN = re.compile(r"^\[[^\]]*\]#(\s+\w+)?\s*$")
 # A2DP sink servisi: hoparlör/kulaklık gibi ses çıkışı cihazlarının işareti
 AUDIO_SINK_MARKERS = ("audio sink", "0000110b")
 
+# Sinyal gücü yüzdesi: RSSI_MAX_DBM ve üstü %100, RSSI_MIN_DBM ve altı %0
+RSSI_MAX_DBM = -40
+RSSI_MIN_DBM = -90
+
+# "RSSI: -62" veya "RSSI: 0xffffffc2 (-62)" biçimlerinden dBm değeri
+RSSI_PATTERN = re.compile(r"\((-?\d+)\)|^(-?\d+)$")
+
 PAIR_TIMEOUT = 35.0
 CONNECT_TIMEOUT = 20.0
 
@@ -43,7 +50,30 @@ def extract_error(output: str) -> str:
     return lines[-1] if lines else "bluetoothctl çıktı vermedi"
 
 
-def parse_info(output: str) -> dict[str, str | bool]:
+def parse_rssi(value: str | None) -> int | None:
+    """`RSSI:` alan değerinden dBm tamsayısını çıkar; okunamazsa None."""
+    if not value:
+        return None
+    match = RSSI_PATTERN.search(value.strip())
+    if not match:
+        return None
+    return int(match.group(1) or match.group(2))
+
+
+def rssi_to_percent(rssi: int | None) -> int | None:
+    """dBm değerini 0-100 arası yaklaşık sinyal yüzdesine çevir."""
+    if rssi is None:
+        return None
+    ratio = (rssi - RSSI_MIN_DBM) / (RSSI_MAX_DBM - RSSI_MIN_DBM)
+    return max(0, min(100, round(ratio * 100)))
+
+
+def sort_by_signal(devices: list[BluetoothDeviceInfo]) -> list[BluetoothDeviceInfo]:
+    """Güçlü sinyalden zayıfa sırala; RSSI'sız cihazlar sonda, eşitlikte ada göre."""
+    return sorted(devices, key=lambda d: (d.rssi is None, -(d.rssi or 0), d.name.lower()))
+
+
+def parse_info(output: str) -> dict[str, str | bool | int | None]:
     """`bluetoothctl info` çıktısını ayrıştır."""
     text = strip_ansi(output)
     fields: dict[str, str] = {}
@@ -58,6 +88,7 @@ def parse_info(output: str) -> dict[str, str | bool]:
         "paired": fields.get("Paired", "no").lower() == "yes",
         "connected": fields.get("Connected", "no").lower() == "yes",
         "audio": any(marker in lowered for marker in AUDIO_SINK_MARKERS),
+        "rssi": parse_rssi(fields.get("RSSI")),
     }
 
 
@@ -128,7 +159,7 @@ class BluetoothctlAdapter(BluetoothPort):
             logger.error("bluetoothctl bulunamadı. bluez paketi kurulu mu?")
             return -1, ""
 
-    async def _get_info(self, mac: str) -> dict[str, str | bool] | None:
+    async def _get_info(self, mac: str) -> dict[str, str | bool | int | None] | None:
         """Cihaz bilgisi; BlueZ cihazı (henüz) tanımıyorsa None.
 
         Açılışta bluetoothd/denetleyici hazır değilken `info` cihaz bilgisi yerine
@@ -197,10 +228,11 @@ class BluetoothctlAdapter(BluetoothPort):
                     paired=paired,
                     connected=bool(info["connected"]),
                     audio=bool(info["audio"]),
+                    rssi=rssi if isinstance(rssi := info["rssi"], int) else None,
                 )
             )
 
-        found.sort(key=lambda d: (not d.audio, not d.paired, d.name.lower()))
+        found = sort_by_signal(found)
         logger.info(f"Bluetooth taraması bitti: {len(found)} cihaz")
         return found
 
