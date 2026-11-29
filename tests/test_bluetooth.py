@@ -550,3 +550,33 @@ class TestRemoveRoute:
         response = client.delete("/api/bluetooth/devices/not-a-mac")
         assert response.status_code == 422
         manager.remove_device.assert_not_called()
+
+
+class TestScanRoute:
+    def make_client(self, devices: list[BluetoothDeviceInfo]) -> TestClient:
+        from vakit_pi.api.app import create_app
+        from vakit_pi.api.dependencies import get_app_state
+
+        state = MagicMock()
+        state.bluetooth_manager.scan = AsyncMock(return_value=devices)
+        state.bluetooth_adapter.list_paired_devices = AsyncMock(
+            return_value=[{"mac": MAC, "name": "Hoparlör", "connected": "false"}]
+        )
+        app = create_app()
+        app.dependency_overrides[get_app_state] = lambda: state
+        return TestClient(app)
+
+    def test_scan_returns_rssi_and_percent(self) -> None:
+        client = self.make_client(
+            [
+                BluetoothDeviceInfo(MAC, "Yakın", True, False, True, -65),
+                BluetoothDeviceInfo("AA:BB:CC:DD:EE:FF", "Bilinmiyor", True, True, True),
+            ]
+        )
+        body = client.post("/api/bluetooth/scan").json()
+        assert (body[0]["rssi"], body[0]["signal_percent"]) == (-65, 50)
+        assert (body[1]["rssi"], body[1]["signal_percent"]) == (None, None)
+
+    def test_paired_list_has_no_signal(self) -> None:
+        body = self.make_client([]).get("/api/bluetooth/devices").json()
+        assert (body[0]["rssi"], body[0]["signal_percent"]) == (None, None)
