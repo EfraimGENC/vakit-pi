@@ -236,10 +236,10 @@ class AdhanService:
             logger.info(f"Ses testi başlatılıyor (ses: {volume}%, süre: {duration}s)")
 
             # Ses çalmayı başlat (beklemeden)
-            await self._audio_player._start_playback(str(adhan_path), volume=volume)
+            await self._audio_player.start_playback(str(adhan_path), volume=volume)
 
             # Belirtilen süre kadar bekle veya ses bitene kadar
-            elapsed = 0
+            elapsed = 0.0
             check_interval = 0.5
             while elapsed < duration and self._audio_player.is_playing():
                 await asyncio.sleep(check_interval)

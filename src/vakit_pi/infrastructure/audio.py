@@ -28,12 +28,12 @@ class BaseAudioPlayer(AudioPlayerPort, ABC):
 
     async def play(self, file_path: str, volume: int = 100) -> None:
         """Ses dosyası çal ve bitmesini bekle."""
-        await self._start_playback(file_path, volume)
+        await self.start_playback(file_path, volume)
         await self._wait_for_completion()
 
-    async def _start_playback(self, file_path: str, volume: int = 100) -> None:
+    async def start_playback(self, file_path: str, volume: int = 100) -> None:
         """Ses dosyasını çalmaya başla (beklemeden)."""
-        if not Path(file_path).exists():
+        if not await asyncio.to_thread(Path(file_path).exists):
             raise FileNotFoundError(f"Ses dosyası bulunamadı: {file_path}")
 
         if not self._is_available():
@@ -63,9 +63,7 @@ class BaseAudioPlayer(AudioPlayerPort, ABC):
 
         if self._process.returncode != 0:
             error_msg = stderr.decode().strip() if stderr else ""
-            logger.warning(
-                f"Player çıkış kodu: {self._process.returncode}, hata: {error_msg}"
-            )
+            logger.warning(f"Player çıkış kodu: {self._process.returncode}, hata: {error_msg}")
 
         self._process = None
 
@@ -229,7 +227,9 @@ async def speak_tts(text: str, voice: str = "tr-TR-AhmetNeural") -> None:
 
         # edge-tts'den gelen audio'yu mpg123'e pipe et
         process = await asyncio.create_subprocess_exec(
-            "mpg123", "-q", "-",
+            "mpg123",
+            "-q",
+            "-",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,

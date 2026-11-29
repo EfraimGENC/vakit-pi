@@ -1,10 +1,12 @@
 """Tests for domain models."""
 
+from dataclasses import FrozenInstanceError
 from datetime import date, time
 
 import pytest
 
 from vakit_pi.domain.models import (
+    DIYANET_OFFSETS,
     AdhanType,
     Location,
     PrayerName,
@@ -13,7 +15,6 @@ from vakit_pi.domain.models import (
     PrayerTime,
     PrayerTimes,
     VolumeSettings,
-    DIYANET_OFFSETS,
 )
 
 
@@ -40,7 +41,7 @@ class TestLocation:
     def test_location_immutable(self) -> None:
         """Test location is immutable."""
         loc = Location(latitude=41.0, longitude=29.0)
-        with pytest.raises(Exception):  # FrozenInstanceError
+        with pytest.raises(FrozenInstanceError):
             loc.latitude = 42.0  # type: ignore
 
 
@@ -210,7 +211,7 @@ class TestPrayerSettings:
         """Test default settings."""
         loc = Location(latitude=41.0, longitude=29.0)
         settings = PrayerSettings(location=loc)
-        
+
         assert settings.adhan_type == AdhanType.ISTANBUL
         assert settings.pre_alert_minutes == 0
         assert PrayerName.FAJR in settings.enabled_prayers
@@ -223,7 +224,7 @@ class TestPrayerSettings:
             location=loc,
             enabled_prayers={PrayerName.FAJR, PrayerName.DHUHR},
         )
-        
+
         assert settings.is_prayer_enabled(PrayerName.FAJR) is True
         assert settings.is_prayer_enabled(PrayerName.ASR) is False
 
@@ -232,7 +233,7 @@ class TestPrayerSettings:
         loc = Location(latitude=41.0, longitude=29.0, city="İstanbul")
         settings = PrayerSettings(location=loc)
         data = settings.to_dict()
-        
+
         assert data["location"]["latitude"] == 41.0
         assert data["adhan_type"] == "istanbul"
         assert "imsak" in data["enabled_prayers"]
@@ -246,7 +247,7 @@ class TestPrayerSettings:
             "volume": {"default": 70},
         }
         settings = PrayerSettings.from_dict(data)
-        
+
         assert settings.location.latitude == 41.0
         assert settings.adhan_type == AdhanType.MAKKAH
         assert settings.is_prayer_enabled(PrayerName.FAJR) is True

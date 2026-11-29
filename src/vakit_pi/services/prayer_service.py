@@ -51,9 +51,7 @@ class PrayerService(PrayerTimeCalculatorPort):
 
         # Timezone hesapla
         tzf = TimezoneFinder()
-        self._tz_name = tzf.timezone_at(lat=location.latitude, lng=location.longitude)
-        if self._tz_name is None:
-            self._tz_name = "UTC"
+        self._tz_name = tzf.timezone_at(lat=location.latitude, lng=location.longitude) or "UTC"
         self._tz = ZoneInfo(self._tz_name)
 
         # Offset belirleme

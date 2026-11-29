@@ -2,7 +2,6 @@ import os
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Optional
 from zoneinfo import ZoneInfo
 
 from babel.dates import format_date
@@ -51,7 +50,7 @@ class PrayerTimeCalculator:
         *,
         fajr_isha_method: int = 2,
         asr_fiqh: int = 1,
-        offsets: Optional[PrayerOffsets] = None,
+        offsets: PrayerOffsets | None = None,
         rounding_seconds: int = 30,
         auto_diyanet_offsets: bool = True,
     ):
@@ -101,27 +100,15 @@ class PrayerTimeCalculator:
         prayer = Prayer(conf, target_date)
 
         return PrayerTimes(
-            imsak=self._apply_offset(
-                prayer.fajr_time(), target_date, self.offsets.fajr
-            ),
-            gunes=self._apply_offset(
-                prayer.sherook_time(), target_date, self.offsets.sunrise
-            ),
-            ogle=self._apply_offset(
-                prayer.dohr_time(), target_date, self.offsets.dhuhr
-            ),
+            imsak=self._apply_offset(prayer.fajr_time(), target_date, self.offsets.fajr),
+            gunes=self._apply_offset(prayer.sherook_time(), target_date, self.offsets.sunrise),
+            ogle=self._apply_offset(prayer.dohr_time(), target_date, self.offsets.dhuhr),
             ikindi=self._apply_offset(prayer.asr_time(), target_date, self.offsets.asr),
-            aksam=self._apply_offset(
-                prayer.maghreb_time(), target_date, self.offsets.maghrib
-            ),
-            yatsi=self._apply_offset(
-                prayer.ishaa_time(), target_date, self.offsets.isha
-            ),
+            aksam=self._apply_offset(prayer.maghreb_time(), target_date, self.offsets.maghrib),
+            yatsi=self._apply_offset(prayer.ishaa_time(), target_date, self.offsets.isha),
         )
 
-    def calculate_range(
-        self, start_date: date, days: int
-    ) -> list[tuple[date, PrayerTimes]]:
+    def calculate_range(self, start_date: date, days: int) -> list[tuple[date, PrayerTimes]]:
         """Belirtilen tarihten itibaren n gün için vakitleri hesapla"""
         return [
             (

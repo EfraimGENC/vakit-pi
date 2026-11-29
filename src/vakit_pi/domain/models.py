@@ -2,11 +2,11 @@
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from enum import Enum
-from typing import Self
+from enum import StrEnum
+from typing import Any, Self
 
 
-class PrayerName(str, Enum):
+class PrayerName(StrEnum):
     """Namaz vakti isimleri."""
 
     FAJR = "imsak"
@@ -43,7 +43,7 @@ class PrayerName(str, Enum):
         return icons[self]
 
 
-class AdhanType(str, Enum):
+class AdhanType(StrEnum):
     """Ezan türleri."""
 
     MAKKAH = "makkah"
@@ -280,7 +280,7 @@ class PrayerSettings:
         """Belirtilen vakit için ezan aktif mi?"""
         return prayer in self.enabled_prayers
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         """Dictionary olarak döndür."""
         return {
             "location": {
@@ -308,7 +308,7 @@ class PrayerSettings:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> Self:
+    def from_dict(cls, data: dict[str, Any]) -> Self:
         """Dictionary'den oluştur."""
         location_data = data.get("location", {})
         bluetooth_mac = data.get("bluetooth_device_mac")

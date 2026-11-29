@@ -1,10 +1,10 @@
 """Tests for prayer service."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime
 
 import pytest
 
-from vakit_pi.domain.models import Location, PrayerName, PrayerOffsets, DIYANET_OFFSETS
+from vakit_pi.domain.models import DIYANET_OFFSETS, Location, PrayerName, PrayerOffsets
 from vakit_pi.services.prayer_service import PrayerService
 
 
@@ -56,9 +56,7 @@ class TestPrayerService:
     def test_get_current_prayer(self, service: PrayerService) -> None:
         """Test getting current prayer."""
         # Create a datetime at noon
-        noon = datetime.now(service.timezone).replace(
-            hour=12, minute=30, second=0, microsecond=0
-        )
+        noon = datetime.now(service.timezone).replace(hour=12, minute=30, second=0, microsecond=0)
         current = service.get_current_prayer(noon)
 
         # At noon, it should be Dhuhr (after noon prayer time)

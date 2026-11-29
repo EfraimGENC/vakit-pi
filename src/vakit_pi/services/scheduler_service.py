@@ -85,9 +85,7 @@ class SchedulerService:
         """Ön uyarı callback'i oluştur."""
 
         async def callback() -> None:
-            logger.info(
-                f"[CALLBACK] Ön uyarı callback tetiklendi: {prayer_time.name.display_name}"
-            )
+            logger.info(f"[CALLBACK] Ön uyarı callback tetiklendi: {prayer_time.name.display_name}")
 
             try:
                 logger.info(

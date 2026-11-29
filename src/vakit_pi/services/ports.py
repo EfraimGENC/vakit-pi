@@ -34,6 +34,10 @@ class AudioPlayerPort(ABC):
         """Ses dosyası çal."""
 
     @abstractmethod
+    async def start_playback(self, file_path: str, volume: int = 100) -> None:
+        """Ses dosyasını çalmaya başla (bitmesini beklemeden)."""
+
+    @abstractmethod
     async def stop(self) -> None:
         """Çalmayı durdur."""
 

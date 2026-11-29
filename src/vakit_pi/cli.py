@@ -157,7 +157,7 @@ def cmd_test_audio(args: argparse.Namespace) -> None:
     """Test audio playback."""
     from vakit_pi.infrastructure.audio import get_best_player
 
-    async def _test():
+    async def _test() -> None:
         player = get_best_player()
         print(f"🔊 Ses oynatıcı: {player.__class__.__name__}")
 

@@ -1,7 +1,7 @@
 """Pydantic schemas for API."""
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
@@ -45,7 +45,9 @@ class SettingsSchema(BaseModel):
     location: LocationSchema
     adhan_type: AdhanType = Field(default=AdhanType.ISTANBUL)
     offsets: PrayerOffsetsSchema = Field(default_factory=PrayerOffsetsSchema)
-    volume: VolumeSettingsSchema = Field(default_factory=VolumeSettingsSchema)
+    volume: VolumeSettingsSchema = Field(
+        default_factory=lambda: VolumeSettingsSchema.model_validate({})
+    )
     enabled_prayers: list[PrayerName] = Field(
         default_factory=lambda: [
             PrayerName.FAJR,
@@ -187,4 +189,4 @@ class ApiResponse(BaseModel):
 
     success: bool
     message: str
-    data: dict | list | None = None
+    data: dict[str, Any] | list[Any] | None = None

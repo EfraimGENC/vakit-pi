@@ -1,7 +1,6 @@
 """Tests for API routes."""
 
-from datetime import date
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,8 +18,9 @@ from vakit_pi.domain.models import (
 @pytest.fixture
 def mock_app_state():
     """Create mock app state."""
-    from vakit_pi.api.dependencies import AppState
     from datetime import datetime
+
+    from vakit_pi.api.dependencies import AppState
 
     mock_state = MagicMock(spec=AppState)
     mock_state.settings = PrayerSettings(
@@ -79,8 +79,9 @@ class TestApiSchemas:
 
     def test_location_schema_invalid_latitude(self):
         """Test location schema rejects invalid latitude."""
-        from vakit_pi.api.schemas import LocationSchema
         from pydantic import ValidationError
+
+        from vakit_pi.api.schemas import LocationSchema
 
         with pytest.raises(ValidationError):
             LocationSchema(latitude=91.0, longitude=29.0)
@@ -95,8 +96,9 @@ class TestApiSchemas:
 
     def test_volume_schema_invalid_value(self):
         """Test volume schema rejects invalid values."""
-        from vakit_pi.api.schemas import VolumeSettingsSchema
         from pydantic import ValidationError
+
+        from vakit_pi.api.schemas import VolumeSettingsSchema
 
         with pytest.raises(ValidationError):
             VolumeSettingsSchema(master=150)
@@ -107,7 +109,6 @@ class TestPrayerNamesEndpoint:
 
     def test_prayer_names_structure(self):
         """Test prayer names response structure."""
-        from vakit_pi.domain.models import PrayerName
 
         for prayer in PrayerName:
             assert hasattr(prayer, "display_name")
