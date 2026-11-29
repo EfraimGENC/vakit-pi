@@ -116,6 +116,7 @@ class BluetoothDeviceInfo:
     paired: bool
     connected: bool
     audio: bool  # Ses çıkışı (A2DP sink) destekliyor mu
+    rssi: int | None = None  # Sinyal gücü (dBm); tarama sırasında ölçülemediyse None
 
 
 class BluetoothPort(ABC):

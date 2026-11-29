@@ -432,6 +432,17 @@
                     </p>
                     <p class="text-xs text-gray-500">
                       {{ device.mac }}<span v-if="device.paired === false"> · eşleşmemiş</span>
+                      <template v-if="btScanned !== null">
+                        ·
+                        <span
+                          v-if="device.signal_percent != null"
+                          :class="btSignalClass(device.signal_percent)"
+                          title="Tarama sırasındaki yaklaşık sinyal gücü"
+                        >
+                          %{{ device.signal_percent }} · {{ device.rssi }} dBm
+                        </span>
+                        <span v-else title="Sinyal gücü ölçülemedi">—</span>
+                      </template>
                     </p>
                   </div>
                   <div class="flex items-center gap-2">
@@ -1111,6 +1122,9 @@
             }
           };
 
+          const btSignalClass = (percent) =>
+            percent >= 60 ? "text-emerald-400" : percent >= 30 ? "text-yellow-400" : "text-red-400";
+
           const btScan = async () => {
             btScanning.value = true;
             try {
@@ -1263,6 +1277,7 @@
             btScanning,
             btScanned,
             btVisibleDevices,
+            btSignalClass,
             fetchBluetoothDevices,
             btTogglePower,
             btScan,

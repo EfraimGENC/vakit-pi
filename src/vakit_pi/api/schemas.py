@@ -142,6 +142,12 @@ class BluetoothDeviceSchema(BaseModel):
     connected: bool = Field(description="Bağlı mı?")
     paired: bool = Field(default=True, description="Eşleşmiş mi?")
     audio: bool = Field(default=False, description="Ses çıkışı (hoparlör/kulaklık) cihazı mı?")
+    rssi: int | None = Field(
+        default=None, description="Tarama sırasındaki sinyal gücü (dBm); ölçülemediyse boş"
+    )
+    signal_percent: int | None = Field(
+        default=None, description="Yaklaşık sinyal gücü yüzdesi (0-100); ölçülemediyse boş"
+    )
 
 
 class BluetoothStatusSchema(BaseModel):

@@ -12,6 +12,9 @@ from vakit_pi.infrastructure.bluetooth import (
     BluetoothctlAdapter,
     extract_error,
     parse_info,
+    parse_scan_rssi,
+    rssi_to_percent,
+    sort_by_signal,
     strip_ansi,
 )
 from vakit_pi.services.adhan_service import AdhanService
@@ -169,7 +172,47 @@ class TestParsing:
 
     def test_parse_info_for_audio_speaker(self) -> None:
         info = parse_info(SPEAKER_INFO)
-        assert info == {"name": "Behringer C210", "paired": True, "connected": False, "audio": True}
+        assert info == {
+            "name": "Behringer C210",
+            "paired": True,
+            "connected": False,
+            "audio": True,
+            "rssi": None,
+        }
+
+    def test_parse_info_reads_plain_rssi(self) -> None:
+        info = parse_info("Device AA:BB:CC:DD:EE:FF (public)\n\tRSSI: -62\n")
+        assert info["rssi"] == -62
+
+    def test_parse_info_reads_hex_rssi(self) -> None:
+        info = parse_info("Device AA:BB:CC:DD:EE:FF (public)\n\tRSSI: 0xffffffc2 (-62)\n")
+        assert info["rssi"] == -62
+
+    def test_parse_info_rssi_missing(self) -> None:
+        assert parse_info(SPEAKER_INFO)["rssi"] is None
+
+    def test_parse_scan_rssi_keeps_last_value_per_device(self) -> None:
+        out = (
+            "[NEW] Device AA:BB:CC:DD:EE:01 Hoparlör\n"
+            "[CHG] Device AA:BB:CC:DD:EE:01 RSSI: 0xffffffb0 (-80)\n"
+            "\x1b[0;93m[CHG]\x1b[0m Device AA:BB:CC:DD:EE:01 RSSI: -62\n"
+            "[CHG] Device AA:BB:CC:DD:EE:02 RSSI: garbage\n"
+        )
+        assert parse_scan_rssi(out) == {"AA:BB:CC:DD:EE:01": -62}
+
+    @pytest.mark.parametrize(
+        ("rssi", "percent"),
+        [(-40, 100), (-65, 50), (-90, 0), (0, 100), (-120, 0), (None, None)],
+    )
+    def test_rssi_to_percent(self, rssi: int | None, percent: int | None) -> None:
+        assert rssi_to_percent(rssi) == percent
+
+    def test_sort_by_signal_orders_strongest_first_none_last(self) -> None:
+        def dev(name: str, rssi: int | None) -> BluetoothDeviceInfo:
+            return BluetoothDeviceInfo(f"AA:BB:CC:DD:EE:{name}", name, True, False, True, rssi)
+
+        ordered = sort_by_signal([dev("b", None), dev("x", -70), dev("a", None), dev("y", -50)])
+        assert [d.name for d in ordered] == ["y", "x", "a", "b"]
 
     def test_parse_info_unpaired_non_audio(self) -> None:
         info = parse_info("Device AA:BB:CC:DD:EE:FF (random)\n\tPaired: no\n\tConnected: no\n")
@@ -517,3 +560,33 @@ class TestRemoveRoute:
         response = client.delete("/api/bluetooth/devices/not-a-mac")
         assert response.status_code == 422
         manager.remove_device.assert_not_called()
+
+
+class TestScanRoute:
+    def make_client(self, devices: list[BluetoothDeviceInfo]) -> TestClient:
+        from vakit_pi.api.app import create_app
+        from vakit_pi.api.dependencies import get_app_state
+
+        state = MagicMock()
+        state.bluetooth_manager.scan = AsyncMock(return_value=devices)
+        state.bluetooth_adapter.list_paired_devices = AsyncMock(
+            return_value=[{"mac": MAC, "name": "Hoparlör", "connected": "false"}]
+        )
+        app = create_app()
+        app.dependency_overrides[get_app_state] = lambda: state
+        return TestClient(app)
+
+    def test_scan_returns_rssi_and_percent(self) -> None:
+        client = self.make_client(
+            [
+                BluetoothDeviceInfo(MAC, "Yakın", True, False, True, -65),
+                BluetoothDeviceInfo("AA:BB:CC:DD:EE:FF", "Bilinmiyor", True, True, True),
+            ]
+        )
+        body = client.post("/api/bluetooth/scan").json()
+        assert (body[0]["rssi"], body[0]["signal_percent"]) == (-65, 50)
+        assert (body[1]["rssi"], body[1]["signal_percent"]) == (None, None)
+
+    def test_paired_list_has_no_signal(self) -> None:
+        body = self.make_client([]).get("/api/bluetooth/devices").json()
+        assert (body[0]["rssi"], body[0]["signal_percent"]) == (None, None)

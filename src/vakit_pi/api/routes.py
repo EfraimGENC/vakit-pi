@@ -36,6 +36,7 @@ from vakit_pi.domain.models import (
     PrayerOffsets,
     VolumeSettings,
 )
+from vakit_pi.infrastructure.bluetooth import rssi_to_percent
 
 router = APIRouter()
 
@@ -489,6 +490,8 @@ async def bluetooth_scan(
             connected=d.connected,
             paired=d.paired,
             audio=d.audio,
+            rssi=d.rssi,
+            signal_percent=rssi_to_percent(d.rssi),
         )
         for d in devices
     ]
