@@ -27,8 +27,8 @@ RSSI_MIN_DBM = -90
 # "RSSI: -62" veya "RSSI: 0xffffffc2 (-62)" biçimlerinden dBm değeri
 RSSI_PATTERN = re.compile(r"\((-?\d+)\)|^(-?\d+)$")
 
-# Tarama çıktısı: "[CHG] Device AA:BB:CC:DD:EE:FF RSSI: -62"
-SCAN_RSSI_LINE_PATTERN = re.compile(rf"Device\s+{MAC_PATTERN.pattern}\s+RSSI:\s*(.+)$")
+# Keşif açıkken `info` okumaya ayrılan ek süre (cihaz sayısına göre sorgular sürer)
+SCAN_INFO_WINDOW = 25.0
 
 PAIR_TIMEOUT = 35.0
 CONNECT_TIMEOUT = 20.0
@@ -61,20 +61,6 @@ def parse_rssi(value: str | None) -> int | None:
     if not match:
         return None
     return int(match.group(1) or match.group(2))
-
-
-def parse_scan_rssi(output: str) -> dict[str, int]:
-    """Tarama çıktısındaki `Device <MAC> RSSI: ...` satırlarından cihaz başına son RSSI'yı al.
-
-    BlueZ keşif bitince `info` çıktısından RSSI'yı kaldırabildiği için tarama çıktısı
-    asıl kaynaktır; `info` yalnızca yedektir.
-    """
-    result: dict[str, int] = {}
-    for line in strip_ansi(output).splitlines():
-        match = SCAN_RSSI_LINE_PATTERN.search(line)
-        if match and (rssi := parse_rssi(match.group(2))) is not None:
-            result[match.group(1).upper()] = rssi
-    return result
 
 
 def rssi_to_percent(rssi: int | None) -> int | None:
@@ -215,14 +201,35 @@ class BluetoothctlAdapter(BluetoothPort):
 
         return devices
 
-    async def scan(self, duration: float = 8.0) -> list[BluetoothDeviceInfo]:
-        """Yakındaki cihazları tara; ses cihazları ve eşleşmişler önce gelir."""
-        logger.info(f"Bluetooth taraması başlıyor ({duration:.0f}s)")
-        _scan_rc, scan_output = await self._run_command(
-            "--timeout", str(int(duration)), "scan", "on", cmd_timeout=duration + 5.0
-        )
-        scan_rssi = parse_scan_rssi(scan_output)
+    async def _start_discovery(self, max_seconds: float) -> asyncio.subprocess.Process | None:
+        """Arka planda keşfi başlat (timeout sonunda kendiliğinden biter)."""
+        try:
+            return await asyncio.create_subprocess_exec(
+                "bluetoothctl",
+                "--timeout",
+                str(int(max_seconds)),
+                "scan",
+                "on",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            logger.error("bluetoothctl bulunamadı. bluez paketi kurulu mu?")
+            return None
 
+    async def _stop_discovery(self, proc: asyncio.subprocess.Process | None) -> None:
+        """Keşif sürecini sonlandır (BlueZ keşfi istemci kapanınca durdurur)."""
+        if proc is None or proc.returncode is not None:
+            return
+        proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=3.0)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+
+    async def _collect_devices(self) -> list[BluetoothDeviceInfo]:
+        """Bilinen cihazların bilgisini (RSSI dahil) topla."""
         _rc, output = await self._run_command("devices")
         found: list[BluetoothDeviceInfo] = []
         for line in output.splitlines():
@@ -239,8 +246,7 @@ class BluetoothctlAdapter(BluetoothPort):
             # Adı olmayan, eşleşmemiş cihazlar (çoğunlukla BLE gürültüsü) listeyi kirletir.
             if not paired and _is_placeholder_name(name, mac):
                 continue
-            info_rssi = info["rssi"]
-            rssi = scan_rssi.get(mac.upper(), info_rssi if isinstance(info_rssi, int) else None)
+            rssi = info["rssi"]
             found.append(
                 BluetoothDeviceInfo(
                     mac=mac,
@@ -248,9 +254,21 @@ class BluetoothctlAdapter(BluetoothPort):
                     paired=paired,
                     connected=bool(info["connected"]),
                     audio=bool(info["audio"]),
-                    rssi=rssi,
+                    rssi=rssi if isinstance(rssi, int) else None,
                 )
             )
+        return found
+
+    async def scan(self, duration: float = 8.0) -> list[BluetoothDeviceInfo]:
+        """Yakındaki cihazları tara; sinyal gücüne göre (güçlüden zayıfa) sıralı döner."""
+        logger.info(f"Bluetooth taraması başlıyor ({duration:.0f}s)")
+        # BlueZ, keşif bitince RSSI'yı siler; bu yüzden `info` tarama hâlâ açıkken okunur.
+        discovery = await self._start_discovery(duration + SCAN_INFO_WINDOW)
+        try:
+            await asyncio.sleep(duration)
+            found = await self._collect_devices()
+        finally:
+            await self._stop_discovery(discovery)
 
         found = sort_by_signal(found)
         logger.info(f"Bluetooth taraması bitti: {len(found)} cihaz")

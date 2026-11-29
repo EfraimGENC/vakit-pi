@@ -12,7 +12,6 @@ from vakit_pi.infrastructure.bluetooth import (
     BluetoothctlAdapter,
     extract_error,
     parse_info,
-    parse_scan_rssi,
     rssi_to_percent,
     sort_by_signal,
     strip_ansi,
@@ -191,15 +190,6 @@ class TestParsing:
     def test_parse_info_rssi_missing(self) -> None:
         assert parse_info(SPEAKER_INFO)["rssi"] is None
 
-    def test_parse_scan_rssi_keeps_last_value_per_device(self) -> None:
-        out = (
-            "[NEW] Device AA:BB:CC:DD:EE:01 Hoparlör\n"
-            "[CHG] Device AA:BB:CC:DD:EE:01 RSSI: 0xffffffb0 (-80)\n"
-            "\x1b[0;93m[CHG]\x1b[0m Device AA:BB:CC:DD:EE:01 RSSI: -62\n"
-            "[CHG] Device AA:BB:CC:DD:EE:02 RSSI: garbage\n"
-        )
-        assert parse_scan_rssi(out) == {"AA:BB:CC:DD:EE:01": -62}
-
     @pytest.mark.parametrize(
         ("rssi", "percent"),
         [(-40, 100), (-65, 50), (-90, 0), (0, 100), (-120, 0), (None, None)],
@@ -250,6 +240,36 @@ class TestAdapterRemove:
         adapter = BluetoothctlAdapter()
         adapter._run_command = AsyncMock(return_value=(0, SPEAKER_INFO))  # type: ignore[method-assign]
         assert await adapter.remove(MAC) is False
+
+
+class TestAdapterScan:
+    async def test_rssi_is_read_while_discovery_is_still_running(self) -> None:
+        # BlueZ keşif bitince RSSI'yı siler ("RSSI is nil"); info tarama açıkken okunmalı
+        adapter = BluetoothctlAdapter()
+        state = {"discovering": False, "stopped": False}
+
+        async def start(max_seconds: float) -> object:  # noqa: ARG001
+            state["discovering"] = True
+            return object()
+
+        async def stop(_proc: object) -> None:
+            state["discovering"] = False
+            state["stopped"] = True
+
+        async def run(*args: str, cmd_timeout: float = 10.0) -> tuple[int, str]:  # noqa: ARG001
+            if args[0] == "devices":
+                return 0, f"Device {MAC} Behringer C210\n"
+            rssi = "\tRSSI: -77\n" if state["discovering"] else ""
+            return 0, f"Device {MAC} (public)\n\tName: Behringer C210\n\tPaired: yes\n{rssi}"
+
+        adapter._start_discovery = start  # type: ignore[method-assign,assignment]
+        adapter._stop_discovery = stop  # type: ignore[method-assign,assignment]
+        adapter._run_command = AsyncMock(side_effect=run)  # type: ignore[method-assign]
+
+        devices = await adapter.scan(duration=0)
+
+        assert [d.rssi for d in devices] == [-77]
+        assert state["stopped"] is True
 
 
 class TestAdapterConnect:
